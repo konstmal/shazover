@@ -1,0 +1,12 @@
+.idea
+.idea/*
+plans
+plans/*
+.env
+tmp/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+eval/audio/
+eval/results.json

@@ -1,0 +1,5 @@
+# path_or_url,title,artist   (relative paths are resolved against eval/audio/; lines starting with # are ignored)
+# Fill with 10-20 cover clips: different genres, translations, live versions, 1-2 instrumentals. Examples:
+# audio/hallelujah_cover.mp3,Hallelujah,Leonard Cohen
+# audio/russian_cover_of_english_song.mp3,Total Eclipse of the Heart,Bonnie Tyler
+path,title,artist
