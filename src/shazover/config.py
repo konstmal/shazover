@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     demucs_device: str = "auto"
 
     tmp_dir: Path = ROOT / "tmp"
-    branch_timeout_s: float = 90.0
+    branch_timeout_s: float = 150.0
     max_file_mb: int = 20
     long_track_s: float = 90.0
     clip_s: float = 60.0

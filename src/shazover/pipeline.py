@@ -187,6 +187,7 @@ async def branch_a(prep: audio.PreparedAudio, workdir: Path, vocals_fut: asyncio
             res.candidates = await _llm_recognize(tr)
         return res
 
+    llm_task = asyncio.create_task(_llm_recognize(tr)) if s.a_llm else None
     with timed("A.phrases"):
         p = await llm.chat_json(s.llm_text_model, [{"role": "user", "content": PHRASES_PROMPT.format(
             lang=tr.language, text=tr.text)}])
@@ -198,7 +199,6 @@ async def branch_a(prep: audio.PreparedAudio, workdir: Path, vocals_fut: asyncio
     en_phrases = [x for x in (p.get("english_phrases") or []) if isinstance(x, str) and x.strip()][:3]
     corrected = str(p.get("corrected_text") or "").strip()
 
-    llm_task = asyncio.create_task(_llm_recognize(tr)) if s.a_llm else None
     queries = [f'"{x}" lyrics' for x in phrases]
     if lw and lw.lower() != "lyrics" and phrases:
         queries.append(f'"{phrases[0]}" {lw}')
@@ -227,7 +227,11 @@ async def branch_a(prep: audio.PreparedAudio, workdir: Path, vocals_fut: asyncio
         res.error = "search returned no results"
     if llm_task:
         with timed("A.llm_recognize"):
-            known = await llm_task
+            try:
+                known = await asyncio.wait_for(llm_task, 25)
+            except asyncio.TimeoutError:
+                known = []
+                res.debug["a_llm"] = "timeout"
         res.debug["a_llm_candidates"] = len(known)
         cands = _merge(cands + known)
         if not cands and not any(hit_lists):

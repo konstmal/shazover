@@ -21,7 +21,7 @@ No test suite yet; verify via CLI/eval. Never commit `.env`, `tmp/`, `.venv/`. `
 - Secrets: `TELEGRAM_BOT_TOKEN`, `OPENROUTER_API_KEY`, `TAVILY_API_KEY`; `ALLOWED_USER_IDS` (comma-separated, parsed with `NoDecode`).
 - Models: `LLM_AUDIO_MODEL`, `LLM_TEXT_MODEL` (default `google/gemini-3.6-flash`; the old `gemini-2.5-flash` was removed from OpenRouter; audio model must support `audio` input), `WHISPER_MODEL` (small), `DEMUCS_MODEL` (htdemucs | htdemucs_ft), `DEMUCS_SHIFTS` (2), `DEMUCS_DEVICE` (auto|mps|cpu).
 - `DENOISE` (true) toggles all ffmpeg cleanup filters.
-- Tunables in Settings: `branch_timeout_s=90`, `max_file_mb=20`, `long_track_s=90`, `clip_s=60`, `concurrency=1`, `low_confidence=0.5`, `tmp_dir=tmp/`.
+- Tunables in Settings: `branch_timeout_s=150`, `max_file_mb=20`, `long_track_s=90`, `clip_s=60`, `concurrency=1`, `low_confidence=0.5`, `tmp_dir=tmp/`.
 - `src/shazover/__init__.py` sets `PYTORCH_ENABLE_MPS_FALLBACK=1`.
 - torch/torchaudio pinned `>=2.5,<2.9` in pyproject (older torch + new torchaudio fails to load).
 
