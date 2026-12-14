@@ -88,6 +88,11 @@ def format_debug(r: pipeline.Result) -> str:
             out.append(f"• {e(c.title)} — {e(c.artist)} ({c.confidence:.2f}) {e(c.note[:80])}")
         if not br.candidates:
             out.append("кандидатов нет")
+    if r.judge_debug.get("candidates"):
+        out.append("\n<b>Сигналы судьи</b>:")
+        for c in r.judge_debug["candidates"]:
+            out.append(f"• {e(c['title'])} — {e(c['artist'])} [{e(c['sources'])}] conf={c['conf']:.2f} "
+                       f"lyrics={c['lyrics_match']} prior={c['prior']}")
     if r.judge_queries:
         out.append("\n<b>Судья</b>: проверочные поиски: " + e('; '.join(r.judge_queries)))
     out.append(f"Решение: {e(r.title or '—')} — {e(r.artist)} ({r.confidence:.2f}), uncertain={r.uncertain}, cover={r.is_cover_guess}")
@@ -173,6 +178,7 @@ async def on_media(msg: Message, bot: Bot) -> None:
 ARTIFACT_CAPTIONS = {
     "clip_llm.mp3": "Что услышала аудио-LLM (ветка B): после очистки, mp3 64k mono",
     "vocals_whisper.wav": "Что услышал Whisper (ветка A): вокал после Demucs и очистки, 16k mono",
+    "vocals_llm.mp3": "Вокальный стем, отправленный аудио-LLM (ветка B, B_STEM=true)",
     "clip_demucs_input.wav": "Вход Demucs: очищенный клип 44.1k",
 }
 

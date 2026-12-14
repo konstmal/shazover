@@ -62,12 +62,12 @@ async def chat_json(model: str, messages: list[dict], *, temperature: float = 0.
     raise RuntimeError(f"LLM call failed: {last}")
 
 
-def audio_message(prompt: str, mp3: Path) -> list[dict]:
-    b64 = base64.b64encode(mp3.read_bytes()).decode()
-    return [{
-        "role": "user",
-        "content": [
-            {"type": "text", "text": prompt},
-            {"type": "input_audio", "input_audio": {"data": b64, "format": "mp3"}},
-        ],
-    }]
+def audio_message(prompt: str, *mp3s: Path, labels: list[str] | None = None) -> list[dict]:
+    """One user message with the prompt and one or more mp3 clips (optionally preceded by a text label each)."""
+    content: list[dict] = [{"type": "text", "text": prompt}]
+    for i, mp3 in enumerate(mp3s):
+        if labels and i < len(labels):
+            content.append({"type": "text", "text": labels[i]})
+        b64 = base64.b64encode(mp3.read_bytes()).decode()
+        content.append({"type": "input_audio", "input_audio": {"data": b64, "format": "mp3"}})
+    return [{"role": "user", "content": content}]

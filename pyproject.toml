@@ -12,6 +12,7 @@ dependencies = [
     "openai>=1.50",
     "pydantic>=2.7",
     "pydantic-settings>=2.4",
+    "rapidfuzz>=3.14.7",
     "soundfile>=0.12",
     "tavily-python>=0.5",
     "torch>=2.5,<2.9",

@@ -39,38 +39,56 @@ def load_model():
     return _model
 
 
-def _separate(model, wav: torch.Tensor, device: str) -> torch.Tensor:
+def _separate(model, wav: torch.Tensor, device: str, shifts: int | None = None, overlap: float = 0.25) -> torch.Tensor:
     from demucs.apply import apply_model
 
     model.to(device)
     ref = wav.mean(0)
     norm = (wav - ref.mean()) / (ref.std() + 1e-8)
     with torch.no_grad():
-        out = apply_model(model, norm[None], device=device, split=True, overlap=0.25,
-                          shifts=get_settings().demucs_shifts, progress=False)[0]
+        out = apply_model(model, norm[None], device=device, split=True, overlap=overlap,
+                          shifts=get_settings().demucs_shifts if shifts is None else shifts, progress=False)[0]
     return out * (ref.std() + 1e-8) + ref.mean()
 
 
-def extract_vocals(clip_wav: Path, out_path: Path) -> Path:
-    """Blocking: run demucs (two-stem vocals) on a 44.1k stereo wav. Call via asyncio.to_thread."""
-    global _device
-    model = load_model()
-    data, sr = sf.read(str(clip_wav), dtype="float32", always_2d=True)
+def _load_wav(path: Path, model) -> torch.Tensor:
+    data, sr = sf.read(str(path), dtype="float32", always_2d=True)
     if sr != model.samplerate:
         raise ValueError(f"expected {model.samplerate} Hz input, got {sr}")
     wav = torch.from_numpy(np.ascontiguousarray(data.T))  # (channels, T)
     if wav.shape[0] == 1:
         wav = wav.repeat(2, 1)
+    return wav
 
+
+def _run_locked(model, wav: torch.Tensor, shifts: int | None = None, overlap: float = 0.25) -> torch.Tensor:
+    """Separate with the global lock and MPS -> CPU fallback."""
+    global _device
     with _lock:  # one demucs job at a time
         try:
-            out = _separate(model, wav, _device)
+            return _separate(model, wav, _device, shifts, overlap)
         except Exception as e:
             if _device == "cpu":
                 raise
             log.warning("demucs failed on %s (%s); falling back to cpu", _device, e)
             _device = "cpu"
-            out = _separate(model, wav, "cpu")
+            return _separate(model, wav, "cpu", shifts, overlap)
+
+
+def vocal_ratio(clip_wav: Path) -> float:
+    """Blocking: cheap Demucs pass (no shifts, small overlap); RMS(vocals) / RMS(mix). Used to pick a window with singing."""
+    model = load_model()
+    wav = _load_wav(clip_wav, model)
+    out = _run_locked(model, wav, shifts=0, overlap=0.1)
+    voc = out[model.sources.index("vocals")]
+    return float(voc.pow(2).mean().sqrt() / (wav.pow(2).mean().sqrt() + 1e-8))
+
+
+def extract_vocals(clip_wav: Path, out_path: Path) -> Path:
+    """Blocking: run demucs (two-stem vocals) on a 44.1k stereo wav. Call via asyncio.to_thread."""
+    model = load_model()
+    wav = _load_wav(clip_wav, model)
+    out = _run_locked(model, wav)
 
     vocals = out[model.sources.index("vocals")]
     sf.write(str(out_path), vocals.cpu().numpy().T, model.samplerate, subtype="PCM_16")
