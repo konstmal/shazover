@@ -21,7 +21,6 @@ log = logging.getLogger("shazover.bot")
 router = Router()
 _sem: asyncio.Semaphore
 _busy: set[int] = set()
-_debug: set[int] = set()
 
 AUDIO_EXT = {".mp3", ".m4a", ".aac", ".wav", ".ogg", ".oga", ".opus", ".flac", ".wma", ".mp4", ".mov", ".webm", ".mkv", ".amr"}
 
@@ -38,20 +37,13 @@ async def cmd_start(msg: Message) -> None:
         return
     await msg.answer(
         "Пришли аудиофайл, голосовое или кружок с кавером — найду оригинал.\n"
-        "/debug — показывать сырые данные веток (вкл/выкл)")
+        "/id — узнать свой Telegram ID")
 
 
-@router.message(Command("debug"))
-async def cmd_debug(msg: Message) -> None:
-    if not allowed(msg):
-        return
-    uid = msg.from_user.id
-    if uid in _debug:
-        _debug.discard(uid)
-        await msg.answer("debug выключен")
-    else:
-        _debug.add(uid)
-        await msg.answer("debug включён")
+@router.message(Command("id"))
+async def cmd_id(msg: Message) -> None:
+    uid = msg.from_user.id if msg.from_user else "?"
+    await msg.answer(f"Ваш Telegram ID: <code>{uid}</code>")
 
 
 def _media(msg: Message):
@@ -71,7 +63,36 @@ def _media(msg: Message):
     return None
 
 
-def format_result(r: pipeline.Result, debug: bool) -> str:
+def format_debug(r: pipeline.Result) -> str:
+    e = html.escape
+    ai = r.audio_info
+    out = ['<b>🛠 Debug</b>']
+    if ai:
+        out.append(f"Аудио: {ai.get('duration_s')} с; " + (f"вырезан фрагмент {ai.get('clip_s')} с из середины" if ai.get('clipped') else "использовано целиком")
+                   + " → WAV 44.1k (Demucs) и mp3 64k mono (аудио-LLM)")
+    for br in r.branches:
+        if br.name == 'A':
+            out.append("\n<b>Ветка A</b>: Demucs → вокал → Whisper → фразы → поиск")
+        else:
+            out.append("\n<b>Ветка B</b>: аудио-LLM")
+        out.append(f"язык: {e(str(br.language))}; ошибка: {e(str(br.error))}")
+        if br.transcript:
+            out.append(f"транскрипт: <i>{e(br.transcript[:300])}</i>")
+        for k, v in br.debug.items():
+            out.append(f"{e(k)}: {e(str(v))[:300]}")
+        for c in br.candidates:
+            out.append(f"• {e(c.title)} — {e(c.artist)} ({c.confidence:.2f}) {e(c.note[:80])}")
+        if not br.candidates:
+            out.append("кандидатов нет")
+    if r.judge_queries:
+        out.append("\n<b>Судья</b>: проверочные поиски: " + e('; '.join(r.judge_queries)))
+    out.append(f"Решение: {e(r.title or '—')} — {e(r.artist)} ({r.confidence:.2f}), uncertain={r.uncertain}, cover={r.is_cover_guess}")
+    if r.error:
+        out.append(f"Ошибка: {e(r.error)}")
+    return '\n'.join(out)[:4000]
+
+
+def format_result(r: pipeline.Result, debug: bool = False) -> str:
     e = html.escape
     if r.error:
         text = f"😕 Не удалось распознать.\n<i>{e(r.error)}</i>" if debug else "😕 Не удалось распознать эту песню."
@@ -91,15 +112,6 @@ def format_result(r: pipeline.Result, debug: bool) -> str:
             text += f"\n\n{e(r.reasoning)}"
         if r.source_url:
             text += f"\n\n{e(r.source_url)}"
-    if debug:
-        for br in r.branches:
-            text += f"\n\n<b>Ветка {br.name}</b> lang={e(str(br.language))} err={e(str(br.error))}"
-            if br.transcript:
-                text += f"\n<i>{e(br.transcript[:300])}</i>"
-            for c in br.candidates:
-                text += f"\n• {e(c.title)} — {e(c.artist)} ({c.confidence:.2f})"
-            if br.debug:
-                text += f"\n{e(str(br.debug))[:300]}"
     return text[:4000]
 
 
@@ -141,7 +153,8 @@ async def on_media(msg: Message, bot: Bot) -> None:
                 await status.edit_text("Не получилось прочитать аудио. Проверь, что файл не повреждён.")
                 log.warning("audio error: %s", e)
                 return
-            await status.edit_text(format_result(result, uid in _debug), disable_web_page_preview=True)
+            await status.edit_text(format_result(result), disable_web_page_preview=True)
+            await msg.answer(format_debug(result), disable_web_page_preview=True)
     except Exception:
         log.exception("handler failed")
         await _safe_edit(status, "⚠️ Что-то пошло не так, попробуй ещё раз.")

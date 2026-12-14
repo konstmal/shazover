@@ -57,6 +57,8 @@ class Result(BaseModel):
     alternatives: list[Alternative] = Field(default_factory=list)
     uncertain: bool = False
     error: str | None = None
+    audio_info: dict = Field(default_factory=dict)
+    judge_queries: list[str] = Field(default_factory=list)
     branches: list[BranchResult] = Field(default_factory=list)
 
 
@@ -120,6 +122,7 @@ async def branch_a(prep: audio.PreparedAudio, workdir: Path) -> BranchResult:
         v16 = await asyncio.to_thread(audio.to_16k_mono, vocals, workdir / "vocals16k.wav")
         tr = await asyncio.to_thread(asr.transcribe, v16)
     res.transcript, res.language = tr.text, tr.language
+    res.debug["vocals_words"] = tr.word_count
     if tr.word_count < MIN_WORDS:
         res.debug["note"] = "too little text recognized in vocals"
         return res
@@ -138,6 +141,8 @@ async def branch_a(prep: audio.PreparedAudio, workdir: Path) -> BranchResult:
         queries.append(f'"{phrases[0]}" {lw}')
     with timed("A.search"):
         hit_lists = await asyncio.gather(*(search.search(q, 5) for q in queries))
+    res.debug["queries"] = queries
+    res.debug["search_hits"] = sum(len(h) for h in hit_lists)
     blocks = [f"Query: {q}\n{search.format_hits(h)}" for q, h in zip(queries, hit_lists)]
     if not any(hit_lists):
         res.error = "search returned no results"
@@ -219,6 +224,7 @@ async def judge(a: BranchResult | None, b: BranchResult | None, answer_lang: str
     queries = [f'"{c.title}" "{c.artist}" lyrics' if c.artist else f'"{c.title}" lyrics' for c in top]
     with timed("judge.search"):
         hit_lists = await asyncio.gather(*(search.search(q, 4) for q in queries))
+    judge_queries = queries
     evidence = "\n\n".join(f"Query: {q}\n{search.format_hits(h)}" for q, h in zip(queries, hit_lists))
 
     prompt = JUDGE_PROMPT.format(
@@ -239,7 +245,8 @@ async def judge(a: BranchResult | None, b: BranchResult | None, answer_lang: str
         title=str(r.get("title") or ""), artist=str(r.get("artist") or ""),
         confidence=_f(r.get("confidence")), reasoning=str(r.get("reasoning") or ""),
         is_cover_guess=r.get("is_cover_guess") if isinstance(r.get("is_cover_guess"), bool) else None,
-        source_url=r.get("source_url") or None, alternatives=alts, branches=branches)
+        source_url=r.get("source_url") or None, alternatives=alts, branches=branches,
+        judge_queries=queries)
     result.uncertain = result.confidence < s.low_confidence or not result.title
     if result.uncertain:  # top-3 = judge's pick + alternatives, topped up with raw candidates
         seen = {re.sub(r"\W+", " ", f"{result.title} {result.artist}".lower())}
@@ -272,6 +279,8 @@ async def identify(src: Path, on_status: StatusCb | None = None) -> Result:
     try:
         with timed("prepare"):
             prep = await asyncio.to_thread(audio.prepare, src, workdir)
+        info = {"duration_s": round(prep.duration, 1), "clipped": prep.clipped,
+                "clip_s": s.clip_s if prep.clipped else round(prep.duration, 1)}
         notify("listen")
         a, b = await asyncio.gather(
             _guard("A", branch_a(prep, workdir), s.branch_timeout_s),
@@ -279,7 +288,7 @@ async def identify(src: Path, on_status: StatusCb | None = None) -> Result:
         for br in (a, b):
             log.info("branch %s: %d candidates, error=%s", br.name, len(br.candidates), br.error)
         if a.error and b.error:
-            return Result(error=f"both branches failed (A: {a.error}; B: {b.error})", branches=[a, b])
+            return Result(error=f"both branches failed (A: {a.error}; B: {b.error})", branches=[a, b], audio_info=info)
         notify("search")
         ok_a = a if not a.error else None
         ok_b = b if not b.error else None
@@ -287,7 +296,8 @@ async def identify(src: Path, on_status: StatusCb | None = None) -> Result:
             result = await judge(ok_a, ok_b)
         except Exception as e:
             log.exception("judge failed")
-            return Result(error=f"judge failed: {e}", branches=[a, b])
+            return Result(error=f"judge failed: {e}", branches=[a, b], audio_info=info)
+        result.audio_info = info
         result.branches = [a, b]  # keep failed branches visible for /debug
         return result
     finally:

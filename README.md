@@ -14,7 +14,7 @@ uv sync
 cp .env.example .env   # fill in keys
 ```
 `.env`: `TELEGRAM_BOT_TOKEN` (from @BotFather), `OPENROUTER_API_KEY`, `TAVILY_API_KEY`,
-`ALLOWED_USER_IDS` (comma-separated Telegram ids; send /start to the bot to see your id).
+`ALLOWED_USER_IDS` (comma-separated Telegram ids; send /id to the bot).
 
 Demucs runs on MPS with CPU fallback (`PYTORCH_ENABLE_MPS_FALLBACK=1` is set automatically; set `DEMUCS_DEVICE=cpu` to force CPU).
 First run downloads demucs/whisper weights (hundreds of MB).
@@ -22,7 +22,7 @@ First run downloads demucs/whisper weights (hundreds of MB).
 ## Run
 ```
 uv run python -m shazover.cli sample.mp3     # pipeline without Telegram, prints branch details to stderr
-uv run python -m shazover.bot                # Telegram bot (long polling); /debug toggles raw branch output
+uv run python -m shazover.bot                # Telegram bot (long polling); /id shows your Telegram ID; every answer is followed by a debug message
 uv run python eval/run_eval.py               # accuracy per branch; fill eval/cases.csv first
 ```
 
