@@ -69,7 +69,7 @@ def format_debug(r: pipeline.Result) -> str:
     ai = r.audio_info
     out = ['<b>🛠 Debug</b>']
     if ai:
-        out.append(f"Аудио: {ai.get('duration_s')} с; " + (f"вырезан фрагмент {ai.get('clip_s')} с из середины" if ai.get('clipped') else "использовано целиком")
+        out.append(f"Аудио: {ai.get('duration_s')} с; " + (f"вырезан самый громкий фрагмент {ai.get('clip_s')} с (начиная с {ai.get('start_s')} с)" if ai.get('clipped') else "использовано целиком")
                    + " → WAV 44.1k (Demucs) и mp3 64k mono (аудио-LLM)")
     for br in r.branches:
         if br.name == 'A':

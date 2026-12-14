@@ -26,7 +26,7 @@ uv run python -m shazover.bot                # Telegram bot (long polling); /id 
 uv run python eval/run_eval.py               # accuracy per branch; fill eval/cases.csv first
 ```
 
-Tracks > 90 s are cut to 60 s from the middle. Telegram Bot API download limit is 20 MB.
+Tracks > 90 s are cut to the loudest 60 s window (the recording usually starts mid-song). Telegram Bot API download limit is 20 MB.
 
 ## Listening to the processed audio
 After each answer the bot sends the audio the models actually received (after denoise/normalization): `clip_llm.mp3` (branch B), `vocals_whisper.wav` (branch A, after Demucs), `clip_demucs_input.wav`.

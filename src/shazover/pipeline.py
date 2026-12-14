@@ -95,7 +95,7 @@ def _candidates(items, source: str) -> list[Candidate]:
 # ---------------------------------------------------------------- branch A (lyrics)
 
 PHRASES_PROMPT = """Below is a raw automatic transcription (Whisper, may contain errors) of the vocals of a song fragment.
-The song may be a cover or a translated version.
+The song may be a cover or a translated version. The recording started at a random point of the song (not from the beginning) and may be cut mid-word at both ends: ignore the first and last few words, prefer phrases from the middle.
 Task: fix obvious ASR errors and choose 2-3 distinctive, searchable lyric phrases (4-8 words each, not generic like "I love you").
 Reply with ONLY JSON:
 {{"language": "<language name in English>", "lyrics_word": "<the word for 'song lyrics' in that language>", "phrases": ["...", "..."]}}
@@ -158,7 +158,7 @@ async def branch_a(prep: audio.PreparedAudio, workdir: Path) -> BranchResult:
 
 # ---------------------------------------------------------------- branch B (audio LLM)
 
-AUDIO_PROMPT = """Listen to this music fragment. It may be a COVER (different artist, style, language or arrangement) of a well-known song, a live version or a translation.
+AUDIO_PROMPT = """Listen to this music fragment. It was recorded at a random point of a song that was already playing (do not assume it is the intro; the start and end may be cut mid-phrase; there may be background noise or speech). It may be a COVER (different artist, style, language or arrangement) of a well-known song, a live version or a translation.
 Do the following:
 1. Transcribe the lyrics you hear (original language, as accurately as you can; empty string if instrumental).
 2. Identify the ORIGINAL song (not the cover): up to 3 candidates with your confidence 0.0-1.0. Do not invent songs: if you are unsure, give low confidence or fewer candidates.
@@ -298,7 +298,7 @@ async def _identify(src: Path, workdir: Path, on_status: StatusCb | None) -> Res
     try:
         with timed("prepare"):
             prep = await asyncio.to_thread(audio.prepare, src, workdir)
-        info = {"duration_s": round(prep.duration, 1), "clipped": prep.clipped,
+        info = {"duration_s": round(prep.duration, 1), "clipped": prep.clipped, "start_s": round(prep.start_s, 1),
                 "clip_s": s.clip_s if prep.clipped else round(prep.duration, 1)}
         notify("listen")
         a, b = await asyncio.gather(

@@ -4,6 +4,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
+
 from .config import get_settings
 
 
@@ -17,6 +19,7 @@ class PreparedAudio:
     clip_mp3: Path  # 64 kbps mono, for the audio LLM
     duration: float  # duration of the original file, seconds
     clipped: bool
+    start_s: float = 0.0
 
 
 # Mild cleanup for music: cut rumble, FFT denoise (noise floor tracked adaptively), loudness normalize.
@@ -52,6 +55,28 @@ def probe_duration(src: Path) -> float:
     return d
 
 
+def loudest_window_start(src: Path, duration: float, window_s: float) -> float:
+    """Start (s) of the window_s-long span with the most sound energy.
+
+    The user usually records an arbitrary stretch of a song that is already playing, with silence/talking
+    around it, so the loudest span is a better pick than the middle of the file."""
+    try:
+        p = subprocess.run(["ffmpeg", "-v", "error", "-i", str(src), "-vn", "-ac", "1", "-ar", "8000",
+                            "-f", "s16le", "-"], capture_output=True)
+        x = np.frombuffer(p.stdout, dtype=np.int16).astype(np.float32) / 32768.0
+    except Exception:
+        x = np.zeros(0, dtype=np.float32)
+    n = len(x) // 8000
+    if n < 2:
+        return max(0.0, (duration - window_s) / 2)
+    e = np.sqrt((x[: n * 8000].reshape(n, 8000) ** 2).mean(axis=1))  # RMS per second
+    w = max(1, min(n, int(round(window_s))))
+    sums = np.convolve(e, np.ones(w), mode="valid")
+    # prefer the earliest window among near-equal ones (>=98% of the best) to avoid drifting to a random spot
+    best = int(np.argmax(sums >= sums.max() * 0.98))
+    return float(min(best, max(0.0, duration - window_s)))
+
+
 def prepare(src: Path, workdir: Path) -> PreparedAudio:
     """Normalize input: pick a clip (middle 60 s for long tracks), make WAV for demucs and mp3 for the LLM."""
     s = get_settings()
@@ -59,9 +84,10 @@ def prepare(src: Path, workdir: Path) -> PreparedAudio:
     duration = probe_duration(src)
 
     trim: list[str] = []
+    start = 0.0
     clipped = duration > s.long_track_s
     if clipped:
-        start = max(0.0, (duration - s.clip_s) / 2)
+        start = loudest_window_start(src, duration, s.clip_s)
         trim = ["-ss", f"{start:.2f}", "-t", f"{s.clip_s:.2f}"]
 
     clip_wav = workdir / "clip.wav"
@@ -70,7 +96,7 @@ def prepare(src: Path, workdir: Path) -> PreparedAudio:
     clip_mp3 = workdir / "clip.mp3"
     _run(["ffmpeg", "-y", "-v", "error", "-i", str(clip_wav), "-ac", "1", "-c:a", "libmp3lame",
           "-b:a", "64k", str(clip_mp3)])
-    return PreparedAudio(clip_wav, clip_mp3, duration, clipped)
+    return PreparedAudio(clip_wav, clip_mp3, duration, clipped, start)
 
 
 def to_16k_mono(src: Path, dst: Path) -> Path:
