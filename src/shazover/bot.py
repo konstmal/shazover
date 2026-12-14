@@ -78,7 +78,10 @@ def format_debug(r: pipeline.Result) -> str:
             out.append("\n<b>Ветка B</b>: аудио-LLM")
         out.append(f"язык: {e(str(br.language))}; ошибка: {e(str(br.error))}")
         if br.transcript:
-            out.append(f"транскрипт: <i>{e(br.transcript[:300])}</i>")
+            who = "Whisper" if br.name == "A" else "аудио-LLM"
+            out.append(f"📝 распознанный текст ({who}):\n<i>{e(br.transcript)}</i>")
+        elif br.name == "A":
+            out.append("📝 распознанный текст (Whisper): пусто")
         for k, v in br.debug.items():
             out.append(f"{e(k)}: {e(str(v))[:300]}")
         for c in br.candidates:
@@ -90,7 +93,7 @@ def format_debug(r: pipeline.Result) -> str:
     out.append(f"Решение: {e(r.title or '—')} — {e(r.artist)} ({r.confidence:.2f}), uncertain={r.uncertain}, cover={r.is_cover_guess}")
     if r.error:
         out.append(f"Ошибка: {e(r.error)}")
-    return '\n'.join(out)[:4000]
+    return '\n'.join(out)
 
 
 def format_result(r: pipeline.Result, debug: bool = False) -> str:
@@ -155,7 +158,9 @@ async def on_media(msg: Message, bot: Bot) -> None:
                 log.warning("audio error: %s", e)
                 return
             await status.edit_text(format_result(result), disable_web_page_preview=True)
-            await msg.answer(format_debug(result), disable_web_page_preview=True)
+            dbg = format_debug(result)
+            for i in range(0, len(dbg), 4000):
+                await msg.answer(dbg[i:i + 4000], disable_web_page_preview=True)
             await _send_artifacts(msg, result)
     except Exception:
         log.exception("handler failed")

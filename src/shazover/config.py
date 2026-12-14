@@ -24,7 +24,10 @@ class Settings(BaseSettings):
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
 
     whisper_model: str = "small"
+    # htdemucs | htdemucs_ft (fine-tuned, ~4x slower, cleaner vocals)
     demucs_model: str = "htdemucs"
+    # random-shift averaging: each +1 costs one more pass but gives cleaner vocals
+    demucs_shifts: int = 2
     # "auto" -> mps if available else cpu
     demucs_device: str = "auto"
 

@@ -47,7 +47,7 @@ def _separate(model, wav: torch.Tensor, device: str) -> torch.Tensor:
     norm = (wav - ref.mean()) / (ref.std() + 1e-8)
     with torch.no_grad():
         out = apply_model(model, norm[None], device=device, split=True, overlap=0.25,
-                          shifts=0, progress=False)[0]
+                          shifts=get_settings().demucs_shifts, progress=False)[0]
     return out * (ref.std() + 1e-8) + ref.mean()
 
 

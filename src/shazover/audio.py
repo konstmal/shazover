@@ -22,10 +22,10 @@ class PreparedAudio:
     start_s: float = 0.0
 
 
-# Mild cleanup for music: cut rumble, FFT denoise (noise floor tracked adaptively), loudness normalize.
-CLEAN_FILTER = "highpass=f=50,afftdn=nr=12:nf=-35:tn=1,loudnorm=I=-16:TP=-1.5:LRA=11"
-# Vocals stem -> Whisper: speech band only, a bit stronger denoise.
-VOCAL_FILTER = "highpass=f=80,lowpass=f=8000,afftdn=nr=15:nf=-35:tn=1,loudnorm=I=-16:TP=-1.5:LRA=11"
+# Before Demucs: no spectral denoise (its artifacts confuse the separator and smear vocals), only rumble cut + loudness.
+CLEAN_FILTER = "highpass=f=50,loudnorm=I=-16:TP=-1.5:LRA=11"
+# Vocals stem -> Whisper: Demucs already removed most noise; keep it gentle. dynaudnorm lifts quiet words.
+VOCAL_FILTER = "highpass=f=80,afftdn=nr=6:nf=-40,dynaudnorm=f=150:g=15,alimiter=limit=0.95"
 
 
 def _af(f: str) -> list[str]:
