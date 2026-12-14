@@ -58,6 +58,7 @@ class Result(BaseModel):
     uncertain: bool = False
     error: str | None = None
     audio_info: dict = Field(default_factory=dict)
+    artifacts: dict[str, str] = Field(default_factory=dict)  # label -> file path (processed audio actually sent to models)
     judge_queries: list[str] = Field(default_factory=list)
     branches: list[BranchResult] = Field(default_factory=list)
 
@@ -270,10 +271,28 @@ async def _guard(name: str, coro, timeout: float) -> BranchResult:
         return BranchResult(name=name, error=f"{type(e).__name__}: {e}")
 
 
+def _save_artifacts(workdir: Path, keep_dir: Path) -> dict[str, str]:
+    """Copy the processed audio that models actually received, so it can be listened to."""
+    out: dict[str, str] = {}
+    for label, name in (("clip_llm.mp3", "clip.mp3"), ("vocals_whisper.wav", "vocals16k.wav"),
+                        ("clip_demucs_input.wav", "clip.wav")):
+        f = workdir / name
+        if f.exists():
+            keep_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy(f, keep_dir / label)
+            out[label] = str(keep_dir / label)
+    return out
+
+
 async def identify(src: Path, on_status: StatusCb | None = None) -> Result:
-    """Run both branches in parallel, then the judge. Never raises on branch failures."""
+    return await _identify(src, get_settings().tmp_dir / uuid.uuid4().hex, on_status)
+
+
+async def _identify(src: Path, workdir: Path, on_status: StatusCb | None) -> Result:
+    """Run both branches in parallel, then the judge. Never raises on branch failures.
+    Result.artifacts lists processed audio files (in tmp/artifacts/<id>/); the caller should delete them."""
     s = get_settings()
-    workdir = s.tmp_dir / uuid.uuid4().hex
+    keep = s.tmp_dir / "artifacts" / workdir.name
     t0 = time.perf_counter()
     notify = on_status or (lambda _m: None)
     try:
@@ -285,10 +304,11 @@ async def identify(src: Path, on_status: StatusCb | None = None) -> Result:
         a, b = await asyncio.gather(
             _guard("A", branch_a(prep, workdir), s.branch_timeout_s),
             _guard("B", branch_b(prep), s.branch_timeout_s))
+        arts = _save_artifacts(workdir, keep)
         for br in (a, b):
             log.info("branch %s: %d candidates, error=%s", br.name, len(br.candidates), br.error)
         if a.error and b.error:
-            return Result(error=f"both branches failed (A: {a.error}; B: {b.error})", branches=[a, b], audio_info=info)
+            return Result(error=f"both branches failed (A: {a.error}; B: {b.error})", branches=[a, b], audio_info=info, artifacts=arts)
         notify("search")
         ok_a = a if not a.error else None
         ok_b = b if not b.error else None
@@ -296,8 +316,9 @@ async def identify(src: Path, on_status: StatusCb | None = None) -> Result:
             result = await judge(ok_a, ok_b)
         except Exception as e:
             log.exception("judge failed")
-            return Result(error=f"judge failed: {e}", branches=[a, b], audio_info=info)
+            return Result(error=f"judge failed: {e}", branches=[a, b], audio_info=info, artifacts=arts)
         result.audio_info = info
+        result.artifacts = arts
         result.branches = [a, b]  # keep failed branches visible for /debug
         return result
     finally:

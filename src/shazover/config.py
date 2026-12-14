@@ -19,8 +19,8 @@ class Settings(BaseSettings):
     # Comma-separated Telegram user ids, e.g. "123,456"
     allowed_user_ids: Annotated[list[int], NoDecode] = []
 
-    llm_audio_model: str = "google/gemini-2.5-flash"
-    llm_text_model: str = "google/gemini-2.5-flash"
+    llm_audio_model: str = "google/gemini-3.6-flash"
+    llm_text_model: str = "google/gemini-3.6-flash"
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
 
     whisper_model: str = "small"
@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     max_file_mb: int = 20
     long_track_s: float = 90.0
     clip_s: float = 60.0
+    denoise: bool = True
     concurrency: int = 1
     low_confidence: float = 0.5
 

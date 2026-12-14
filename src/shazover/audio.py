@@ -19,6 +19,16 @@ class PreparedAudio:
     clipped: bool
 
 
+# Mild cleanup for music: cut rumble, FFT denoise (noise floor tracked adaptively), loudness normalize.
+CLEAN_FILTER = "highpass=f=50,afftdn=nr=12:nf=-35:tn=1,loudnorm=I=-16:TP=-1.5:LRA=11"
+# Vocals stem -> Whisper: speech band only, a bit stronger denoise.
+VOCAL_FILTER = "highpass=f=80,lowpass=f=8000,afftdn=nr=15:nf=-35:tn=1,loudnorm=I=-16:TP=-1.5:LRA=11"
+
+
+def _af(f: str) -> list[str]:
+    return ["-af", f] if get_settings().denoise else []
+
+
 def _run(cmd: list[str]) -> str:
     try:
         p = subprocess.run(cmd, capture_output=True, text=True)
@@ -55,7 +65,7 @@ def prepare(src: Path, workdir: Path) -> PreparedAudio:
         trim = ["-ss", f"{start:.2f}", "-t", f"{s.clip_s:.2f}"]
 
     clip_wav = workdir / "clip.wav"
-    _run(["ffmpeg", "-y", "-v", "error", *trim, "-i", str(src), "-vn", "-ar", "44100", "-ac", "2",
+    _run(["ffmpeg", "-y", "-v", "error", *trim, "-i", str(src), "-vn", *_af(CLEAN_FILTER), "-ar", "44100", "-ac", "2",
           "-c:a", "pcm_s16le", str(clip_wav)])
     clip_mp3 = workdir / "clip.mp3"
     _run(["ffmpeg", "-y", "-v", "error", "-i", str(clip_wav), "-ac", "1", "-c:a", "libmp3lame",
@@ -64,6 +74,6 @@ def prepare(src: Path, workdir: Path) -> PreparedAudio:
 
 
 def to_16k_mono(src: Path, dst: Path) -> Path:
-    _run(["ffmpeg", "-y", "-v", "error", "-i", str(src), "-ar", "16000", "-ac", "1",
+    _run(["ffmpeg", "-y", "-v", "error", "-i", str(src), *_af(VOCAL_FILTER), "-ar", "16000", "-ac", "1",
           "-c:a", "pcm_s16le", str(dst)])
     return dst

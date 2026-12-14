@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import html
 import logging
+import shutil
 import sys
 import uuid
 from pathlib import Path
@@ -11,7 +12,7 @@ from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.filters import Command
-from aiogram.types import Message
+from aiogram.types import FSInputFile, Message
 
 from . import audio, pipeline
 from .config import get_settings
@@ -155,12 +156,32 @@ async def on_media(msg: Message, bot: Bot) -> None:
                 return
             await status.edit_text(format_result(result), disable_web_page_preview=True)
             await msg.answer(format_debug(result), disable_web_page_preview=True)
+            await _send_artifacts(msg, result)
     except Exception:
         log.exception("handler failed")
         await _safe_edit(status, "⚠️ Что-то пошло не так, попробуй ещё раз.")
     finally:
         _busy.discard(uid)
         dest.unlink(missing_ok=True)
+
+
+ARTIFACT_CAPTIONS = {
+    "clip_llm.mp3": "Что услышала аудио-LLM (ветка B): после очистки, mp3 64k mono",
+    "vocals_whisper.wav": "Что услышал Whisper (ветка A): вокал после Demucs и очистки, 16k mono",
+    "clip_demucs_input.wav": "Вход Demucs: очищенный клип 44.1k",
+}
+
+
+async def _send_artifacts(msg: Message, result: pipeline.Result) -> None:
+    try:
+        for label, path in result.artifacts.items():
+            try:
+                await msg.answer_document(FSInputFile(path, filename=label), caption=ARTIFACT_CAPTIONS.get(label, label))
+            except Exception:
+                log.exception("failed to send artifact %s", label)
+    finally:
+        if result.artifacts:
+            shutil.rmtree(Path(next(iter(result.artifacts.values()))).parent, ignore_errors=True)
 
 
 async def _safe_edit(message: Message, text: str) -> None:

@@ -4,7 +4,7 @@ PoC: send a cover (audio file / voice message / video note) to a Telegram bot an
 
 Two independent branches produce candidates, an LLM judge verifies them via web search:
 - **A (lyrics):** Demucs vocals -> faster-whisper -> LLM picks distinctive phrases -> Tavily search -> candidates
-- **B (audio LLM):** clip -> multimodal model on OpenRouter (default `google/gemini-2.5-flash`) -> transcript + candidates
+- **B (audio LLM):** clip -> multimodal model on OpenRouter (default `google/gemini-3.6-flash`) -> transcript + candidates
 - **Judge:** verification search per candidate -> final JSON `{title, artist, confidence, reasoning, ...}`
 
 ## Setup (macOS, Apple Silicon)
@@ -27,3 +27,7 @@ uv run python eval/run_eval.py               # accuracy per branch; fill eval/ca
 ```
 
 Tracks > 90 s are cut to 60 s from the middle. Telegram Bot API download limit is 20 MB.
+
+## Listening to the processed audio
+After each answer the bot sends the audio the models actually received (after denoise/normalization): `clip_llm.mp3` (branch B), `vocals_whisper.wav` (branch A, after Demucs), `clip_demucs_input.wav`.
+The CLI keeps the same files in `tmp/artifacts/<id>/` and prints their paths. Tune `CLEAN_FILTER` / `VOCAL_FILTER` in `src/shazover/audio.py` or set `DENOISE=false`.

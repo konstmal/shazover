@@ -30,6 +30,8 @@ def main() -> None:
             for c in br.candidates:
                 print(f"  - {c.title} — {c.artist} ({c.confidence:.2f}) {c.note}", file=sys.stderr)
         print("\n=== Final ===", file=sys.stderr)
+    for label, path in result.artifacts.items():
+        print(f"processed audio: {path}", file=sys.stderr)
     print(result.model_dump_json(indent=2, exclude={"branches"}))
 
 
